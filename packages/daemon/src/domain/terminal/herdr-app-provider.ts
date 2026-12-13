@@ -625,7 +625,7 @@ export class HerdrAppProvider implements TerminalProvider {
       cells: v.viewers.map((viewer) => ({ id: viewer.cellId, seat: viewer.seat, title: viewer.label,
         ...(viewer.runtime ? { detail: viewer.runtime } : {}), terminal: viewer.state === "live" ? viewer.terminal : null })),
     }));
-    const derived = deriveRigLayout(base, views, { revision });
+    const derived = deriveRigLayout(base, views, { revision, choices: await files.readLayoutChoices(state.base!) });
     if (!derived.ok) return { ok: false, code: derived.code, error: derived.error };
     const owned = await files.rigOwnership(state);
     if (!owned.ours) return { ok: false, code: "rig_layout_not_owned", error: owned.reason };

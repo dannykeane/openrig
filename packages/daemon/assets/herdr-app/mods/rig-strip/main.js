@@ -142,11 +142,12 @@ export default class RigStrip extends View {
     this.follow();
     this.acknowledge();
     const active = this.shown();
-    const pill = (id, name) => div().id(`v-${id}`).px(10).h(24).flex().items_center().rounded(6).text_size(12)
-      .bg(id === active ? t.selected : t.chrome).text_color(id === active ? t.foreground : t.muted)
-      .hover((s) => s.bg(t.hover))
+    // herdr's tab type and corners, on the terminal surface the person's own active tab joins.
+    const pill = (id, name) => div().id(`v-${id}`).px(13).h(28).flex().items_center().rounded(9).text_size(12.5)
+      .when(id === active, (el) => el.bg(t.selected).font_medium()).text_color(id === active ? t.foreground : t.muted)
+      .hover((s) => s.bg(id === active ? t.selected : t.hover))
       .on_click(() => run("layout.select", { stack: p.stack, child: id })).child(name);
-    return h_flex().id("rig-strip").size_full().px(8).gap(4).items_center().bg(t.chrome).border_b(1).border_color(t.border)
+    return h_flex().id("rig-strip").size_full().px(8).gap(4).items_center().bg(t.background)
       .child(pill(p.main ?? "main", "Your tabs"))
       .children((p.views ?? []).map((v) => pill(v.id, v.name)));
   }

@@ -3,9 +3,10 @@
 // Pure: base layout + views in, layout tree out.
 //   - The person's `{tab:"active"}` block becomes child `main` of stack `rig-work`, headed by the `rig-strip` mod.
 //     Everything else in their layout is kept as it is; their own file is never written.
-//   - Each view is another child of that stack: an equal grid, `cols = ceil(√N)`, padded with `rig-pad` cells.
-//     A live cell is a column: a 30 px `rig-cell-header` (the `<agent> · <slice>` title) over the viewer's terminal
-//     block. A cell whose viewer ended is a `rig-ended` mod block, never a reference to a dead terminal (a dead
+//   - Each view is another child of that stack: an equal grid, `cols = ceil(√N)`, padded with `rig-pad` cells, drawn
+//     with the tab block's own surface, lines and corners, and following the layout's Settings > Look options.
+//     A live cell is a column: a `rig-cell-header` (the `<agent> · <slice>` title), as tall as the person's pane
+//     header (else 30 px), over the viewer's terminal block. A cell whose viewer ended is a `rig-ended` mod block, never a reference to a dead terminal (a dead
 //     reference makes herdr collapse the layout).
 //   - Cell ids are view + seat + op nonce, never positional: herdr keys the person's clicks by id, and a reused id
 //     inherits a stale click.
@@ -94,45 +95,136 @@ export function referencedTerminals(node: unknown): string[] {
 
 export type DeriveResult = { ok: true; tree: LayoutNode } | { ok: false; code: "base_has_no_tab_block" | "base_is_rig_layout"; error: string };
 
-/** The person's pane frame, for the view's cells: its paint (radius, background, border) and its focused border, a line.
- *  A layout node's own `focus` is a look (`{ border, background }`), not a line, so the line is never copied as is. */
-function frameOf(tabBlock: LayoutNode): { gap: number; paint: Record<string, unknown>; focus?: unknown } {
-  const frame = (tabBlock.content?.pane ?? {}) as Record<string, unknown>;
-  const paint = Object.fromEntries(["radius", "background", "border"].filter(k => k in frame).map(k => [k, frame[k]]));
-  return { gap: typeof frame.gap === "number" ? frame.gap : 6, paint, ...("focus" in frame ? { focus: frame.focus } : {}) };
+type Look = Record<string, unknown>;
+
+/** How the person's tab looks, for a view's cells to look the same: the tab block's surface (the colour between
+ *  panes), and its pane style. */
+interface TabLook {
+  surface?: unknown;
+  pane: Look;
 }
 
-function cellNode(cell: RigCell | null, padId: string, paint: Record<string, unknown>, focus?: unknown): LayoutNode {
-  if (!cell) return { id: padId, type: "block", size: { weight: 1 }, content: { mod: "rig-pad" }, ...paint };
-  if (cell.terminal === null) {
-    return { id: cell.id, type: "block", size: { weight: 1 }, content: { mod: "rig-ended", props: { title: cell.title } }, ...paint };
-  }
-  // The border, and the focused border, go on the terminal block: herdr-app draws a node's focus look only on the
-  // focused terminal block itself (a chrome terminal's ancestors aren't on its focus path). The unfocused border keeps
-  // the same width, so focusing a cell never resizes its terminal.
-  const { border, ...card } = paint;
+/** What a mod needs to round itself with its cell, following a Settings > Look choice without a layout write. */
+interface Card {
+  radius: number;
+  option?: string;
+  values?: Record<string, number>;
+}
+
+const gapOf = (look: TabLook) => (typeof look.pane.gap === "number" ? look.pane.gap : 6);
+
+/** The pane's corner radius: `corners` (herdr 0.1.19 cards), else the older `radius`. herdr-app cuts `corners` only
+ *  where no descendant has a visible line, and a cell's focus line is on its terminal, so a cell uses `radius`. */
+function radiusOf(pane: Look): number {
+  const corners = pane.corners as { radii?: unknown[] } | null | undefined;
+  if (typeof corners?.radii?.[0] === "number") return corners.radii[0];
+  return typeof pane.radius === "number" ? pane.radius : 0;
+}
+
+/** A layout node's own `focus` is a look (`{ border, background }`), not a line, so the line is never copied as is.
+ *  The border, and the focused border, go on the terminal block: herdr-app draws a node's focus look only on the
+ *  focused terminal block itself (a chrome terminal's ancestors aren't on its focus path). The unfocused border keeps
+ *  the same width, so focusing a cell never resizes its terminal. A rounded cell is framed as a whole (header and
+ *  terminal), and its terminal's resting line takes the cell's own colour. */
+function cellLook(look: TabLook) {
+  const { pane } = look;
+  const radius = radiusOf(pane);
+  const line = pane.border as { width?: number } | null | undefined;
+  const framed = radius > 0 && Boolean(line) && typeof pane.background === "string";
   return {
-    id: cell.id, type: "column", size: { weight: 1 }, ...card,
+    radius,
+    framed,
+    node: { ...(radius ? { radius } : {}), ...(pane.background ? { background: pane.background } : {}), ...(line ? { border: line } : {}) } as Look,
+    terminal: {
+      ...(line ? { border: framed ? { width: line.width ?? 1, color: pane.background } : line } : {}),
+      ...(pane.focus ? { focus: { border: pane.focus } } : {}),
+    } as Look,
+  };
+}
+
+/** The grid's own spacing: the person's divider surface shows between cells, and as a line under the strip. */
+function gridLook(look: TabLook): Look {
+  const gap = gapOf(look);
+  return look.surface === undefined ? { gap, padding: gap } : { gap, padding: [gap, 0], background: look.surface };
+}
+
+function cellNode(cell: RigCell | null, padId: string, look: TabLook, card: Card): LayoutNode {
+  const { node, terminal, framed } = cellLook(look);
+  if (!cell) return { id: padId, type: "block", size: { weight: 1 }, content: { mod: "rig-pad", props: { card } }, ...node };
+  if (cell.terminal === null) {
+    return { id: cell.id, type: "block", size: { weight: 1 }, content: { mod: "rig-ended", props: { title: cell.title, card } }, ...node };
+  }
+  const { border, ...column } = node;
+  const header = (look.pane.header as { height?: unknown } | undefined)?.height;
+  return {
+    id: cell.id, type: "column", size: { weight: 1 }, ...column, ...(framed ? { border } : {}),
     children: [
-      { id: `${cell.id}-h`, type: "block", size: { px: HEADER_HEIGHT },
-        content: { mod: "rig-cell-header", props: { title: cell.title, detail: cell.detail ?? "", seat: cell.seat } } },
-      { id: `${cell.id}-x`, type: "block", content: { terminal: cell.terminal },
-        ...(border ? { border } : {}), ...(focus ? { focus: { border: focus } } : {}) },
+      { id: `${cell.id}-h`, type: "block", size: { px: typeof header === "number" ? header : HEADER_HEIGHT },
+        content: { mod: "rig-cell-header", props: { title: cell.title, detail: cell.detail ?? "", seat: cell.seat, terminal: cell.terminal, card } } },
+      { id: `${cell.id}-x`, type: "block", content: { terminal: cell.terminal }, ...terminal },
     ],
   };
 }
 
-/** One view as an equal, padded grid. */
-export function viewGrid(view: RigView, gap: number, paint: Record<string, unknown> = {}, focus?: unknown): LayoutNode {
+/** One view as an equal grid. */
+function viewGrid(view: RigView, look: TabLook, card: Card): LayoutNode {
   const { cols, rows } = gridShape(view.cells.length, view.columns);
   const cells: (RigCell | null)[] = [...view.cells, ...Array<null>(rows * cols - view.cells.length).fill(null)];
   return {
-    id: view.id, type: "column", gap, padding: gap,
+    id: view.id, type: "column", ...gridLook(look),
     children: Array.from({ length: rows }, (_, r) => ({
-      id: `${view.id}-r${r}`, type: "row", gap, size: { weight: 1 },
-      children: Array.from({ length: cols }, (_, c) => cellNode(cells[r * cols + c] ?? null, `${view.id}-pad${r * cols + c}`, paint, focus)),
+      id: `${view.id}-r${r}`, type: "row", gap: gapOf(look), size: { weight: 1 },
+      children: Array.from({ length: cols }, (_, c) => cellNode(cells[r * cols + c] ?? null, `${view.id}-pad${r * cols + c}`, look, card)),
     })),
   };
+}
+
+interface LayoutOption {
+  kind?: string;
+  default?: unknown;
+  choices?: Array<{ value?: unknown }>;
+  set?: Record<string, Record<string, { background?: unknown; content?: { pane?: Look } } & Look>>;
+}
+
+/**
+ * Carry the person's Settings > Look onto the views. herdr-app keeps each layout's choices apart, so the Rig layout's
+ * options start at what the person chose for their own layout; a choice they make on the Rig layout wins as usual.
+ * An option that restyles their tab block restyles the view's grid and cells the same way (herdr-app applies `set`
+ * by node id, so the ids written here are added to each such value).
+ */
+function followOptions(tree: LayoutNode, mainId: string, views: readonly RigView[], look: TabLook, choices: Record<string, unknown>): Card {
+  const card: Card = { radius: radiusOf(look.pane) };
+  const options = (tree.options ?? {}) as Record<string, LayoutOption>;
+  for (const [key, option] of Object.entries(options)) {
+    const chosen = choices[key];
+    if (option.kind === "switch" ? typeof chosen === "boolean" : option.choices?.some((c) => c.value === chosen)) option.default = chosen;
+    for (const [value, patches] of Object.entries(option.set ?? {})) {
+      const patch = patches[mainId];
+      if (!patch) continue;
+      const picked: TabLook = { surface: patch.background ?? look.surface, pane: { ...look.pane, ...patch.content?.pane } };
+      const { radius, framed, node, terminal } = cellLook(picked);
+      if (patch.content?.pane && radius !== card.radius) {
+        card.option = key;
+        card.values = { ...card.values, [value]: radius };
+      }
+      const { border, ...column } = node;
+      const whole = { ...column, ...(node.radius === undefined ? { radius: null } : {}) };
+      for (const view of views) {
+        patches[view.id] = gridLook(picked);
+        const { cols, rows } = gridShape(view.cells.length, view.columns);
+        for (let i = 0; i < rows * cols; i++) {
+          const cell = view.cells[i];
+          if (!cell) patches[`${view.id}-pad${i}`] = { ...whole, ...(border ? { border } : {}) };
+          else if (cell.terminal === null) patches[cell.id] = { ...whole, ...(border ? { border } : {}) };
+          else {
+            patches[cell.id] = { ...whole, border: framed ? border : null };
+            patches[`${cell.id}-x`] = terminal;
+          }
+        }
+      }
+    }
+  }
+  return card;
 }
 
 /** The live terminals of a view by grid position (null for pad and ended cells): the strip moves between them. */
@@ -154,13 +246,13 @@ export interface StripProps {
  * changing `active` would pull the person out of the view they chose. An explicit open shows its view with
  * `layout.select`, which is the person's click state, and every later rewrite leaves it alone.
  */
-export function deriveRigLayout(base: LayoutNode, views: readonly RigView[], opts: { revision: string }): DeriveResult {
+export function deriveRigLayout(base: LayoutNode, views: readonly RigView[], opts: { revision: string; choices?: Record<string, unknown> }): DeriveResult {
   const tree = structuredClone(base) as LayoutNode;
   if (findParent(tree, n => n.id === RIG_STACK)) return { ok: false, code: "base_is_rig_layout", error: "The base layout already holds OpenRig's Rig stack; derive from the person's own layout." };
   const hit = isTabBlock(tree) ? null : findParent(tree, isTabBlock);
   if (!hit) return { ok: false, code: "base_has_no_tab_block", error: "The base layout has no {\"tab\":\"active\"} block for OpenRig's views to sit beside." };
   const tabBlock = hit.parent.children![hit.index]!;
-  const { gap, paint, focus } = frameOf(tabBlock);
+  const look: TabLook = { surface: tabBlock.background, pane: (tabBlock.content?.pane ?? {}) as Look };
   // The person's tab block keeps its own id (their clicks on it stay theirs); `main` only when it has none.
   const mainId = typeof tabBlock.id === "string" && tabBlock.id ? tabBlock.id : RIG_MAIN;
   const main: LayoutNode = { ...tabBlock, id: mainId };
@@ -168,10 +260,11 @@ export function deriveRigLayout(base: LayoutNode, views: readonly RigView[], opt
     stack: RIG_STACK, main: mainId, revision: opts.revision,
     views: views.map(v => ({ id: v.id, name: v.name, rows: viewRows(v) })),
   };
+  const card = followOptions(tree, mainId, views, look, opts.choices ?? {});
   const stack: LayoutNode = {
     id: RIG_STACK, type: "stack", active: mainId,
     header: { content: { mod: "rig-strip", props: strip }, height: STRIP_HEIGHT },
-    children: [main, ...views.map(v => viewGrid(v, gap, paint, focus))],
+    children: [main, ...views.map(v => viewGrid(v, look, card))],
   };
   for (const key of ["size", "min", "max"] as const) {
     if (key in main) { stack[key] = main[key]; delete main[key]; }

@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
+import { HerdrAppClientFiles } from "../src/domain/terminal/herdr-app-state.js";
 import { cellId, deriveRigLayout, gridShape, referencedTerminals, viewRows, type LayoutNode, type RigView } from "../src/domain/terminal/herdr-app-layout.js";
 
 // A person's layout shaped like herdr's shipped `main`: a sidebar, then a column with the tab bar and the tab block,
@@ -130,5 +134,70 @@ describe("deriveRigLayout", () => {
     const rig = deriveRigLayout(BASE, [], { revision: "r" });
     if (!rig.ok) throw new Error();
     expect(deriveRigLayout(rig.tree, [], { revision: "r2" })).toMatchObject({ ok: false, code: "base_is_rig_layout" });
+  });
+});
+
+// herdr's `main` from 0.1.19 on: the tab block paints the divider lines, each pane is square on the terminal surface
+// under a 32 px header, and Settings > Look > Pane gaps turns panes into rounded cards.
+const SHEET: LayoutNode = {
+  id: "root", type: "row",
+  options: { pane_gaps: { kind: "choice", label: "Pane gaps", default: "off", choices: [{ value: "off", label: "Off" }, { value: "8", label: "8" }],
+    set: { "8": { main: { background: "chrome", content: { pane: { gap: 8, border: { width: 1, color: "border" }, corners: { radii: [11, 11, 11, 11], outside: "chrome" } } } } } } } },
+  children: [
+    { id: "main", type: "block", background: "border", content: { tab: "active", pane: {
+      gap: 1, background: "background", border: { width: 1, color: "background" }, focus: { width: 1, color: "accent" },
+      header: { content: { mod: "sheet-pane" }, height: 32 } } } },
+  ],
+};
+
+describe("deriveRigLayout in herdr's sheet look", () => {
+  const derive = (choices?: Record<string, unknown>) => {
+    const d = deriveRigLayout(SHEET, [view("rv-a", 3)], { revision: "r-1", ...(choices ? { choices } : {}) });
+    if (!d.ok) throw new Error(d.error);
+    return d.tree;
+  };
+
+  it("draws a view like the person's tab: its divider lines, its surface, its header height", () => {
+    const grid = stackOf(derive()).children![1]!;
+    expect(grid).toMatchObject({ gap: 1, padding: [1, 0], background: "border" });
+    const [live, , , pad] = grid.children!.flatMap((row) => row.children!);
+    expect(live).toMatchObject({ type: "column", background: "background", children: [{ size: { px: 32 } }, { border: { color: "background" } }] });
+    expect(live!.radius).toBeUndefined();
+    expect(live!.border).toBeUndefined();
+    expect(pad).toMatchObject({ background: "background", content: { mod: "rig-pad" } });
+  });
+
+  it("follows Pane gaps: each choice that restyles the tab restyles the view's cells the same way", () => {
+    const tree = derive();
+    const set = (tree.options as { pane_gaps: { set: Record<string, Record<string, unknown>> } }).pane_gaps.set["8"]!;
+    const cell = view("rv-a", 3).cells[0]!.id;
+    expect(set["rv-a"]).toEqual({ gap: 8, padding: [8, 0], background: "chrome" });
+    expect(set[cell]).toEqual({ radius: 11, background: "background", border: { width: 1, color: "border" } });
+    expect(set[`${cell}-x`]).toEqual({ border: { width: 1, color: "background" }, focus: { border: { width: 1, color: "accent" } } });
+    expect(set["rv-a-pad3"]).toEqual({ radius: 11, background: "background", border: { width: 1, color: "border" } });
+    const header = stackOf(tree).children![1]!.children![0]!.children![0]!.children![0]!;
+    expect((header.content!.props as { card: unknown }).card).toEqual({ radius: 0, option: "pane_gaps", values: { "8": 11 } });
+    expect((SHEET.options as { pane_gaps: { set: Record<string, object> } }).pane_gaps.set["8"]).not.toHaveProperty("rv-a");
+  });
+
+  it("starts the Rig layout at the choice the person made for their own layout", () => {
+    const def = (tree: LayoutNode) => (tree.options as { pane_gaps: { default: string } }).pane_gaps.default;
+    expect(def(derive({ pane_gaps: "8" }))).toBe("8");
+    expect(def(derive({ pane_gaps: "99" }))).toBe("off");
+    expect(def(derive())).toBe("off");
+  });
+
+  it("reads that choice from the app home's settings.json, and none when it can't", async () => {
+    const appHome = mkdtempSync(join(tmpdir(), "herdr-app-look-"));
+    try {
+      const files = new HerdrAppClientFiles(appHome, appHome);
+      expect(await files.readLayoutChoices("main")).toEqual({});
+      writeFileSync(join(appHome, "settings.json"), JSON.stringify({ layouts: { main: { pane_gaps: "8" } } }));
+      expect(await files.readLayoutChoices("main")).toEqual({ pane_gaps: "8" });
+      writeFileSync(join(appHome, "settings.json"), "{");
+      expect(await files.readLayoutChoices("main")).toEqual({});
+    } finally {
+      rmSync(appHome, { recursive: true, force: true });
+    }
   });
 });

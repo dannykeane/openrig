@@ -131,6 +131,17 @@ export class HerdrAppClientFiles {
     }
   }
 
+  /** The person's Settings > Look choices for a layout (settings.json `layouts.<name>`); none when unreadable. */
+  async readLayoutChoices(name: string): Promise<Record<string, unknown>> {
+    try {
+      const settings = JSON.parse((await readText(path.join(this.appHome, "settings.json"))) ?? "{}") as { layouts?: Record<string, unknown> } | null;
+      const choices = settings?.layouts?.[name];
+      return choices && typeof choices === "object" && !Array.isArray(choices) ? choices as Record<string, unknown> : {};
+    } catch {
+      return {};
+    }
+  }
+
   /** Whose `layouts/rig.json` is it? */
   async rigOwnership(state: Pick<ClientState, "writtenSha" | "revision">): Promise<{ ours: true } | { ours: false; reason: string }> {
     const text = await readText(this.rigPath);

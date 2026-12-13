@@ -5,6 +5,17 @@ opens as a **Rig view**: an equal grid of the view's seats, each with a title ro
 full grid. Rig views live in OpenRig's own herdr-app layout, **Rig** (`layouts/rig.json`), beside your tabs. A strip
 above them switches between **Your tabs** and each view.
 
+## Look
+
+A view is drawn like your own tabs: the same surface, divider lines and pane header height, taken from the layout the
+Rig layout is built from. Cell headers keep `<agent> · <slice>` and the runtime; they show no folder or branch, because
+a cell is a viewer and its folder is not the seat's. Settings > Look on the Rig layout lists that layout's own options.
+Each starts at your choice for your own layout, and an option that restyles your panes (**Pane gaps** in herdr-app's
+`main`) restyles a view's cells too. herdr-app keeps choices per layout, so a change you make to your own layout reaches
+the Rig layout the next time a view is opened or rewritten, unless you set it on the Rig layout itself. In a rounded
+card, the header's corners and the card are rounded; the terminal inside stays square. The header keeps the theme's
+terminal colour when a full-screen program paints its own.
+
 Nothing here needs a desktop display or SSH: the view opens in the herdr-app window the request came from.
 A Rig view needs herdr-app on the same machine as the OpenRig daemon: OpenRig reaches it through its control socket
 (`<app home>/herdr-app.sock`) and writes its mods and layout into that app home. When no window runs on the daemon's
