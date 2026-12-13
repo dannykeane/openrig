@@ -11,7 +11,9 @@ A view is drawn like your own tabs: the same surface, divider lines and pane hea
 Rig layout is built from. Cell headers keep `<agent> · <slice>` and the runtime; they show no folder or branch, because
 a cell is a viewer and its folder is not the seat's. Settings > Look on the Rig layout lists that layout's own options.
 Each starts at your choice for your own layout, and an option that restyles your panes (**Pane gaps** in herdr-app's
-`main`) restyles a view's cells too. herdr-app keeps choices per layout, so a change you make to your own layout reaches
+`main`) restyles a view's cells too. **Pane gaps** starts at 8 on the Rig layout when you have chosen nothing, so a
+view's seats show as separate rounded cards under a strip on the window surface; your tabs, while shown inside the Rig
+layout, take the same gaps. Choose **Off** on the Rig layout for square cells with hairline dividers. herdr-app keeps choices per layout, so a change you make to your own layout reaches
 the Rig layout the next time a view is opened or rewritten, unless you set it on the Rig layout itself. In a rounded
 card, the header's corners and the card are rounded; the terminal inside stays square. The header keeps the theme's
 terminal colour when a full-screen program paints its own.

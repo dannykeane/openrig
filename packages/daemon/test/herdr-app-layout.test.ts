@@ -159,7 +159,7 @@ describe("deriveRigLayout in herdr's sheet look", () => {
 
   it("draws a view like the person's tab: its divider lines, its surface, its header height", () => {
     const grid = stackOf(derive()).children![1]!;
-    expect(grid).toMatchObject({ gap: 1, padding: [1, 0], background: "border" });
+    expect(grid).toMatchObject({ gap: 1, padding: 0, background: "border" });
     const [live, , , pad] = grid.children!.flatMap((row) => row.children!);
     expect(live).toMatchObject({ type: "column", background: "background", children: [{ size: { px: 32 } }, { border: { color: "background" } }] });
     expect(live!.radius).toBeUndefined();
@@ -180,11 +180,22 @@ describe("deriveRigLayout in herdr's sheet look", () => {
     expect((SHEET.options as { pane_gaps: { set: Record<string, object> } }).pane_gaps.set["8"]).not.toHaveProperty("rv-a");
   });
 
+  it("gives the strip the card too, so it can sit on the window surface above rounded cards", () => {
+    const strip = stackOf(derive()).header as { content: { props: { card: unknown } } };
+    expect(strip.content.props.card).toEqual({ radius: 0, option: "pane_gaps", values: { "8": 11 } });
+  });
+
   it("starts the Rig layout at the choice the person made for their own layout", () => {
     const def = (tree: LayoutNode) => (tree.options as { pane_gaps: { default: string } }).pane_gaps.default;
     expect(def(derive({ pane_gaps: "8" }))).toBe("8");
-    expect(def(derive({ pane_gaps: "99" }))).toBe("off");
-    expect(def(derive())).toBe("off");
+    expect(def(derive({ pane_gaps: "off" }))).toBe("off");
+  });
+
+  it("starts at rounded cards, Pane gaps 8, when the person has chosen nothing", () => {
+    const def = (tree: LayoutNode) => (tree.options as { pane_gaps: { default: string } }).pane_gaps.default;
+    expect(def(derive())).toBe("8");
+    expect(def(derive({ pane_gaps: "99" }))).toBe("8");
+    expect((SHEET.options as { pane_gaps: { default: string } }).pane_gaps.default).toBe("off");
   });
 
   it("reads that choice from the app home's settings.json, and none when it can't", async () => {

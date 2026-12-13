@@ -14,9 +14,12 @@
 //   layout carries that write, so it records the revision and the terminals the shown layout still references in
 //   <app home>/openrig/ack.json. OpenRig ends a viewer only after that record shows its cell is gone.
 //
-// props: { stack, main, revision, views: [{ id, name, rows: [[terminal|null, ...], ...] }] }
+// Above rounded cards it sits on the window surface, like herdr's tab row; above square cells, on the terminal one.
+//
+// props: { stack, main, revision, views: [{ id, name, rows: [[terminal|null, ...], ...] }], card: { radius, option?, values? } }
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
+import * as herdr from "herdr";
 import { props, theme, run, focused, layout, nextCommand, appHome, readTextFile, writeTextFile } from "herdr";
 
 function find(node, id) {
@@ -142,12 +145,14 @@ export default class RigStrip extends View {
     this.follow();
     this.acknowledge();
     const active = this.shown();
-    // herdr's tab type and corners, on the terminal surface the person's own active tab joins.
+    const card = p.card ?? {};
+    const radius = card.values?.[herdr.layoutOptions?.()[card.option]] ?? card.radius ?? 0;
+    // herdr's tab type and corners.
     const pill = (id, name) => div().id(`v-${id}`).px(13).h(28).flex().items_center().rounded(9).text_size(12.5)
       .when(id === active, (el) => el.bg(t.selected).font_medium()).text_color(id === active ? t.foreground : t.muted)
       .hover((s) => s.bg(id === active ? t.selected : t.hover))
       .on_click(() => run("layout.select", { stack: p.stack, child: id })).child(name);
-    return h_flex().id("rig-strip").size_full().px(8).gap(4).items_center().bg(t.background)
+    return h_flex().id("rig-strip").size_full().px(8).gap(4).items_center().bg(radius > 0 ? t.chrome : t.background)
       .child(pill(p.main ?? "main", "Your tabs"))
       .children((p.views ?? []).map((v) => pill(v.id, v.name)));
   }

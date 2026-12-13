@@ -142,10 +142,11 @@ function cellLook(look: TabLook) {
   };
 }
 
-/** The grid's own spacing: the person's divider surface shows between cells, and as a line under the strip. */
+/** The grid's own spacing: the person's divider surface shows between cells. Hairline dividers stay between cells
+ *  only, so no line runs under the strip; wider gaps also part the cards from it. */
 function gridLook(look: TabLook): Look {
   const gap = gapOf(look);
-  return look.surface === undefined ? { gap, padding: gap } : { gap, padding: [gap, 0], background: look.surface };
+  return look.surface === undefined ? { gap, padding: gap } : { gap, padding: gap > 1 ? [gap, 0] : 0, background: look.surface };
 }
 
 function cellNode(cell: RigCell | null, padId: string, look: TabLook, card: Card): LayoutNode {
@@ -186,9 +187,13 @@ interface LayoutOption {
   set?: Record<string, Record<string, { background?: unknown; content?: { pane?: Look } } & Look>>;
 }
 
+/** Where Pane gaps starts when the person chose nothing: rounded cards, which part a view's many seats. */
+const DEFAULT_PANE_GAPS = "8";
+
 /**
  * Carry the person's Settings > Look onto the views. herdr-app keeps each layout's choices apart, so the Rig layout's
- * options start at what the person chose for their own layout; a choice they make on the Rig layout wins as usual.
+ * options start at what the person chose for their own layout (Pane gaps at 8 when they chose nothing); a choice they
+ * make on the Rig layout wins as usual.
  * An option that restyles their tab block restyles the view's grid and cells the same way (herdr-app applies `set`
  * by node id, so the ids written here are added to each such value).
  */
@@ -197,7 +202,9 @@ function followOptions(tree: LayoutNode, mainId: string, views: readonly RigView
   const options = (tree.options ?? {}) as Record<string, LayoutOption>;
   for (const [key, option] of Object.entries(options)) {
     const chosen = choices[key];
-    if (option.kind === "switch" ? typeof chosen === "boolean" : option.choices?.some((c) => c.value === chosen)) option.default = chosen;
+    const offers = (value: unknown) => option.choices?.some((c) => c.value === value);
+    if (option.kind === "switch" ? typeof chosen === "boolean" : offers(chosen)) option.default = chosen;
+    else if (key === "pane_gaps" && offers(DEFAULT_PANE_GAPS)) option.default = DEFAULT_PANE_GAPS;
     for (const [value, patches] of Object.entries(option.set ?? {})) {
       const patch = patches[mainId];
       if (!patch) continue;
@@ -238,6 +245,7 @@ export interface StripProps {
   main: string;
   revision: string;
   views: Array<{ id: string; name: string; rows: (string | null)[][] }>;
+  card?: Card;
 }
 
 /**
@@ -261,6 +269,7 @@ export function deriveRigLayout(base: LayoutNode, views: readonly RigView[], opt
     views: views.map(v => ({ id: v.id, name: v.name, rows: viewRows(v) })),
   };
   const card = followOptions(tree, mainId, views, look, opts.choices ?? {});
+  strip.card = card;
   const stack: LayoutNode = {
     id: RIG_STACK, type: "stack", active: mainId,
     header: { content: { mod: "rig-strip", props: strip }, height: STRIP_HEIGHT },

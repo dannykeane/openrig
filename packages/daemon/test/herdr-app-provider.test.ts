@@ -663,6 +663,15 @@ describe("HerdrAppProvider core placement: no window on this machine, a herdr-co
     expect(world.cwds).toEqual([join(home, "spaces", `jq-${viewId}`)]);
   });
 
+  it("a rig's view in a window is named after the rig, never its id", async () => {
+    makeProvider({ hostname: "box" });
+    const panes = [pane("dev.build@jq")];
+    const result = await provider.openView({ id: "rig:01M8A93ATQHXRQA5ZN3706JJHD", rigName: "jq", opened: panes, absent: [], degraded: [],
+      pages: [panes], viewDescriptor: { kind: "following", name: "rig:01M8A93ATQHXRQA5ZN3706JJHD" } });
+    expect(result.space).toMatchObject({ label: "jq" });
+    expect((await files.load()).views.map((v) => v.name)).toEqual(["jq"]);
+  });
+
   it("status says a view can be placed in core (not that a window is here) only while the core answers and no window is there", async () => {
     makeProvider({ hostname: "box" });
     world.statusKind = "unavailable";

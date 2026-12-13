@@ -208,6 +208,11 @@ function fail(code: string, error: string, extra: Partial<OpenViewResult> = {}):
 
 const describe = (reply: AppReply) => reply.kind === "ok" ? "ok" : reply.kind === "refused" ? reply.error : `${reply.kind}: ${reply.reason}`;
 
+/** The name a person sees for a view, on its tab and space: a rig's view takes the rig's own name, never its id. */
+function viewName(view: ComposedView): string {
+  return (view.id.startsWith("rig:") && view.rigName) || (view.viewDescriptor?.name ?? view.spaceLabel ?? view.id);
+}
+
 export class HerdrAppProvider implements TerminalProvider {
   readonly name = HERDR_APP_PROVIDER;
   readonly panesPerPage = 16;
@@ -461,7 +466,7 @@ export class HerdrAppProvider implements TerminalProvider {
 
     // 1. Journal first (owned-view work starts here).
     this.deps.ownWork?.();
-    const name = view.viewDescriptor?.name ?? view.spaceLabel ?? view.id;
+    const name = viewName(view);
     const unshaped: string[] = [];
     const created: ViewRecord[] = view.pages.map((page, index) => {
       const id = `rv-${this.nonce()}`;
@@ -533,9 +538,8 @@ export class HerdrAppProvider implements TerminalProvider {
     const notes = await this.reconcileState(state);
     if (!view.pages.length) return fail("nothing_to_open", "No attachable seats in this view; nothing was started.", { absent: view.absent, degraded: view.degraded });
     this.deps.ownWork?.();
-    // The space is named after this, through the view's folder, and it's the only name a person sees for the view: a rig's
-    // view takes the rig's own name, never its id.
-    const name = (view.id.startsWith("rig:") && view.rigName) || (view.viewDescriptor?.name ?? view.spaceLabel ?? view.id);
+    // The space is named after this, through the view's folder.
+    const name = viewName(view);
     const unshaped: string[] = [];
     const created: ViewRecord[] = view.pages.map((page, index) => {
       const id = `rv-${this.nonce()}`;
