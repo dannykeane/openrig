@@ -823,6 +823,21 @@ describe("HerdrAppProvider: every viewer it starts is ended or still tracked", (
     expect(await base()).toBe("mine");
   });
 
+  it("keeps the last base when the layout shown has a tab block the Rig layout can't be built from", async () => {
+    // The tab block as the whole window has nowhere beside it; a clone of a Rig layout already holds the Rig stack.
+    writeFileSync(join(home, "app", "layouts", "solo.json"), JSON.stringify({ id: "solo", type: "block", content: { tab: "active" } }));
+    await provider.openView(composed([pane("dev.a@demo")]));
+    writeFileSync(join(home, "app", "layouts", "rig-copy.json"), readFileSync(files.rigPath, "utf8"));
+    for (const view of (await files.load()).views) await provider.closeView(view.id);
+    for (const layout of ["solo", "rig-copy"]) {
+      world.layout = layout;
+      const opened = await provider.openView(composed([pane(`dev.${layout}@demo`)]));
+      expect(opened).toMatchObject({ ok: true });
+      expect((await files.load()).base).toBe("main");
+      for (const view of (await files.load()).views) await provider.closeView(view.id);
+    }
+  });
+
   it("a missing base layout is found before any viewer starts", async () => {
     await provider.openView(composed([pane("dev.build@demo")]));
     rmSync(join(home, "app", "layouts", "main.json"));

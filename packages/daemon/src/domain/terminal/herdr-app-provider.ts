@@ -23,7 +23,7 @@ import { mkdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { tileAttachArgv } from "./tile-attach.js";
-import { cellFor, cellId, deriveRigLayout, RIG_LAYOUT, RIG_STACK, type RigView, hasTabBlock } from "./herdr-app-layout.js";
+import { cellFor, cellId, deriveRigLayout, RIG_LAYOUT, RIG_STACK, type RigView, canBuildOn } from "./herdr-app-layout.js";
 import { awaitApplied, newNonce, type ClientState, type HerdrAppClientFiles, type PendingEnd, type ViewerRecord, type ViewRecord } from "./herdr-app-state.js";
 import { describeCore, type AppReply, type HcRunner, type HerdrAppClient } from "./herdr-app-transport.js";
 import type { ComposedPane, ComposedView, OpenViewResult, ProviderLiveness, ProviderStatus, TerminalProvider } from "./terminal-provider.js";
@@ -460,7 +460,7 @@ export class HerdrAppProvider implements TerminalProvider {
     const shown = (status.value as { layout?: unknown }).layout;
     // With no view open, the next one is built on the layout the person is in; with one open, the base stays.
     const theirs = typeof shown === "string" && shown !== RIG_LAYOUT ? shown : null;
-    if (theirs && !state.views.length && hasTabBlock(await files.readLayout(theirs))) state.base = theirs;
+    if (theirs && !state.views.length && canBuildOn(await files.readLayout(theirs))) state.base = theirs;
     state.base ??= theirs ?? "main";
     if (!view.pages.length) return fail("nothing_to_open", "No attachable seats in this view; nothing was started.", { absent: view.absent, degraded: view.degraded });
     // The write below needs the person's layout: check it before any viewer starts.

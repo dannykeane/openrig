@@ -105,11 +105,6 @@ export function referencedTerminals(node: unknown): string[] {
   return out;
 }
 
-/** Whether a layout has the tab block OpenRig's views sit beside. */
-export function hasTabBlock(tree: LayoutNode | null): boolean {
-  return tree !== null && (isTabBlock(tree) || findParent(tree, isTabBlock) !== null);
-}
-
 export type DeriveResult = { ok: true; tree: LayoutNode } | { ok: false; code: "base_has_no_tab_block" | "base_is_rig_layout"; error: string };
 
 type Look = Record<string, unknown>;
@@ -236,6 +231,7 @@ function followOptions(tree: LayoutNode, mainId: string, views: readonly RigView
       for (const view of views) {
         patches[view.id] = gridLook(picked, underStrip);
         const { cols, rows } = gridShape(view.cells.length, view.columns);
+        for (let r = 0; r < rows; r++) patches[`${view.id}-r${r}`] = { gap: gapOf(picked) };
         for (let i = 0; i < rows * cols; i++) {
           const cell = view.cells[i];
           if (!cell) patches[`${view.id}-pad${i}`] = { ...whole, ...(border ? { border } : {}) };
@@ -336,4 +332,9 @@ export function deriveRigLayout(base: LayoutNode, views: readonly RigView[], opt
   delete tree.preview;
   delete tree.cloned_from;
   return { ok: true, tree };
+}
+
+/** Whether the Rig layout can be derived from this one; only such a layout is adopted as the base. */
+export function canBuildOn(tree: LayoutNode | null): boolean {
+  return tree !== null && deriveRigLayout(tree, [], { revision: "" }).ok;
 }

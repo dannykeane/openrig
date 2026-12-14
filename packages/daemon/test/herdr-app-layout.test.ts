@@ -172,6 +172,8 @@ describe("deriveRigLayout in herdr's sheet look", () => {
     const set = (tree.options as { pane_gaps: { set: Record<string, Record<string, unknown>> } }).pane_gaps.set["8"]!;
     const cell = view("rv-a", 3).cells[0]!.id;
     expect(set["rv-a"]).toEqual({ gap: 8, padding: [8, 0], background: "chrome" });
+    // Both grid axes: the rows hold the space between columns.
+    expect([set["rv-a-r0"], set["rv-a-r1"]]).toEqual([{ gap: 8 }, { gap: 8 }]);
     expect(set[cell]).toEqual({ radius: 11, background: "background", border: { width: 1, color: "border" } });
     expect(set[`${cell}-x`]).toEqual({ border: { width: 1, color: "background" }, focus: { border: { width: 1, color: "accent" } } });
     expect(set["rv-a-pad3"]).toEqual({ radius: 11, background: "background", border: { width: 1, color: "border" } });
