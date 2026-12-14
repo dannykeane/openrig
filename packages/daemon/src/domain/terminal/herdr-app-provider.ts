@@ -23,7 +23,7 @@ import { mkdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { tileAttachArgv } from "./tile-attach.js";
-import { cellFor, cellId, deriveRigLayout, RIG_LAYOUT, RIG_STACK, type RigView } from "./herdr-app-layout.js";
+import { cellFor, cellId, deriveRigLayout, RIG_LAYOUT, RIG_STACK, type RigView, hasTabBlock } from "./herdr-app-layout.js";
 import { awaitApplied, newNonce, type ClientState, type HerdrAppClientFiles, type PendingEnd, type ViewerRecord, type ViewRecord } from "./herdr-app-state.js";
 import { describeCore, type AppReply, type HcRunner, type HerdrAppClient } from "./herdr-app-transport.js";
 import type { ComposedPane, ComposedView, OpenViewResult, ProviderLiveness, ProviderStatus, TerminalProvider } from "./terminal-provider.js";
@@ -161,6 +161,8 @@ function unshapedNote(labels: string[]): string {
 const folderName = (view: Pick<ViewRecord, "id" | "name">) => `${view.name}-${view.id}`.replace(/[^A-Za-z0-9._-]+/g, "-");
 
 export interface HerdrAppProviderDeps {
+  /** The platform herdr-app runs on (default: this process's). */
+  platform?: NodeJS.Platform;
   files: HerdrAppClientFiles;
   app: HerdrAppClient;
   hc: HcRunner;
@@ -456,7 +458,10 @@ export class HerdrAppProvider implements TerminalProvider {
     if (!owned.ours) return fail("rig_layout_not_owned", owned.reason, { absent: view.absent, degraded: view.degraded });
     const notes = [...(mods.notes ?? []), ...await this.reconcileState(state)];
     const shown = (status.value as { layout?: unknown }).layout;
-    state.base ??= typeof shown === "string" && shown !== RIG_LAYOUT ? shown : "main";
+    // With no view open, the next one is built on the layout the person is in; with one open, the base stays.
+    const theirs = typeof shown === "string" && shown !== RIG_LAYOUT ? shown : null;
+    if (theirs && !state.views.length && hasTabBlock(await files.readLayout(theirs))) state.base = theirs;
+    state.base ??= theirs ?? "main";
     if (!view.pages.length) return fail("nothing_to_open", "No attachable seats in this view; nothing was started.", { absent: view.absent, degraded: view.degraded });
     // The write below needs the person's layout: check it before any viewer starts.
     if (!await files.readLayout(state.base)) {
@@ -629,7 +634,9 @@ export class HerdrAppProvider implements TerminalProvider {
       cells: v.viewers.map((viewer) => ({ id: viewer.cellId, seat: viewer.seat, title: viewer.label,
         ...(viewer.runtime ? { detail: viewer.runtime } : {}), terminal: viewer.state === "live" ? viewer.terminal : null })),
     }));
-    const derived = deriveRigLayout(base, views, { revision, choices: await files.readLayoutChoices(state.base!) });
+    // Outside macOS herdr-app draws the window's buttons at the end of the tab row: the strip stays off it there.
+    const stripInTabRow = (this.deps.platform ?? process.platform) === "darwin";
+    const derived = deriveRigLayout(base, views, { revision, choices: await files.readLayoutChoices(state.base!), stripInTabRow });
     if (!derived.ok) return { ok: false, code: derived.code, error: derived.error };
     const owned = await files.rigOwnership(state);
     if (!owned.ours) return { ok: false, code: "rig_layout_not_owned", error: owned.reason };

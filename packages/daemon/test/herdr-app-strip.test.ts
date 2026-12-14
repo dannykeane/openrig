@@ -57,6 +57,18 @@ describe("rig-strip acknowledgement", () => {
     expect(JSON.parse(host.writes[0]!.text)).toMatchObject({ revision: "r-1", terminals: ["t7"] });
   });
 
+  it("acknowledges a write when it sits in the tab row rather than on the stack", async () => {
+    const host = hostFor(async () => null);
+    host.layout = { id: "root", children: [
+      { id: "rig-strip", content: { mod: "rig-strip", props: host.props } },
+      { id: "rig-work", children: [{ id: "c1", content: { terminal: "t7" } }] },
+    ] };
+    strip(host).acknowledge();
+    await settle();
+    expect(host.writes).toHaveLength(1);
+    expect(JSON.parse(host.writes[0]!.text)).toMatchObject({ revision: "r-1", terminals: ["t7"] });
+  });
+
   it("acknowledges a revision once", async () => {
     const host = hostFor(async () => null);
     const s = strip(host);

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
@@ -207,6 +207,61 @@ describe("deriveRigLayout in herdr's sheet look", () => {
       expect(await files.readLayoutChoices("main")).toEqual({ pane_gaps: "8" });
       writeFileSync(join(appHome, "settings.json"), "{");
       expect(await files.readLayoutChoices("main")).toEqual({});
+    } finally {
+      rmSync(appHome, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("deriveRigLayout: the strip in herdr's tab row", () => {
+  // herdr's `main` marks its tab row as the window's drag handle.
+  const withTabRow = () => {
+    const base = structuredClone(BASE);
+    Object.assign(base.children![1]!.children![0]!, { window_drag: true });
+    return base;
+  };
+  const nodeOf = (tree: LayoutNode, id: string): LayoutNode | undefined => {
+    const find = (n: LayoutNode): LayoutNode | null => n.id === id ? n : (n.children ?? []).map(find).find(Boolean) ?? null;
+    return find(tree) ?? undefined;
+  };
+  const derive = (views = [view("rv-a", 3)], stripInTabRow = true) => {
+    const derived = deriveRigLayout(withTabRow(), views, { revision: "r-1", stripInTabRow });
+    if (!derived.ok) throw new Error(derived.error);
+    return derived.tree;
+  };
+
+  it("sets the strip beside the tab row instead of on a row of its own", () => {
+    const tree = derive();
+    expect(stackOf(tree).header).toBeUndefined();
+    const work = nodeOf(tree, "work")!;
+    expect(work.children![0]).toMatchObject({ type: "row", size: { px: 36 }, children: [
+      { id: "tabbar", size: { weight: 1 }, window_drag: true, content: { mod: "tabs" } },
+      { id: "rig-strip", window_drag: true, content: { mod: "rig-strip", props: { stack: "rig-work", main: "tabs", revision: "r-1", place: "row" } } },
+    ] });
+    expect((nodeOf(tree, "rig-strip")!.size as { px: number }).px).toBeGreaterThan(100);
+  });
+
+  it("gives the pills more room for more views, up to a limit that leaves the tabs theirs", () => {
+    const width = (n: number) => (nodeOf(derive(Array.from({ length: n }, (_, i) => view(`rv-${i}`, 1))), "rig-strip")!.size as { px: number }).px;
+    expect(width(2)).toBeGreaterThan(width(1));
+    expect(width(30)).toBe(520);
+  });
+
+  it("keeps the strip as the stack's header where there is no tab row to share, or when asked not to", () => {
+    const plain = deriveRigLayout(BASE, [view("rv-a", 1)], { revision: "r-1", stripInTabRow: true });
+    if (!plain.ok) throw new Error(plain.error);
+    expect(stackOf(plain.tree).header).toMatchObject({ content: { mod: "rig-strip" } });
+    expect(stackOf(derive(undefined, false)).header).toMatchObject({ content: { mod: "rig-strip" } });
+  });
+
+  it("still knows its own file after herdr rewrites it", async () => {
+    const appHome = mkdtempSync(join(tmpdir(), "herdr-app-row-"));
+    try {
+      const files = new HerdrAppClientFiles(appHome, appHome);
+      mkdirSync(join(appHome, "layouts"));
+      writeFileSync(files.rigPath, JSON.stringify(derive()));
+      expect(await files.rigOwnership({ writtenSha: "another", revision: "r-1" })).toEqual({ ours: true });
+      expect((await files.rigOwnership({ writtenSha: "another", revision: "r-2" })).ours).toBe(false);
     } finally {
       rmSync(appHome, { recursive: true, force: true });
     }

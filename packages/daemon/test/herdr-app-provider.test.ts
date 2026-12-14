@@ -55,8 +55,9 @@ class World {
   render(files: HerdrAppClientFiles) {
     if (this.layout !== "rig" || !this.applies || !existsSync(files.rigPath)) return;
     const tree = JSON.parse(readFileSync(files.rigPath, "utf8")) as LayoutNode;
-    const find = (n: LayoutNode): LayoutNode | null => n.id === "rig-work" ? n : (n.children ?? []).map(find).find(Boolean) ?? null;
-    const revision = (find(tree)?.header as { content: { props: { revision: string } } }).content.props.revision;
+    const find = (n: LayoutNode, id: string): LayoutNode | null => n.id === id ? n : (n.children ?? []).map((c) => find(c, id)).find(Boolean) ?? null;
+    const strip = (find(tree, "rig-strip") ?? find(tree, "rig-work")?.header) as { content: { props: { revision: string } } };
+    const revision = strip.content.props.revision;
     this.ack = { revision, terminals: [...referencedTerminals(tree), ...this.stillShown] };
   }
 
@@ -789,6 +790,38 @@ describe("HerdrAppProvider core placement: no window on this machine, a herdr-co
 describe("HerdrAppProvider: every viewer it starts is ended or still tracked", () => {
   const live = () => [...world.terminals].filter(([, t]) => t.state === "live").map(([a]) => a);
   const pending = async () => (await files.load()).pendingEnds.map((p) => [p.terminal, p.revision]);
+
+  it("builds on the layout the person is in whenever no view is open, and keeps it while one is", async () => {
+    const own = structuredClone(BASE) as LayoutNode & { colors?: unknown };
+    own.colors = { accent: "#123456" };
+    writeFileSync(join(home, "app", "layouts", "mine.json"), JSON.stringify(own));
+    writeFileSync(join(home, "app", "layouts", "board.json"), JSON.stringify({ id: "root", type: "row", children: [] }));
+    const base = async () => (await files.load()).base;
+    const openFrom = async (layout: string, seat: string) => {
+      world.layout = layout;
+      return (await provider.openView(composed([pane(seat)]))).space!.id;
+    };
+
+    const first = await openFrom("main", "dev.a@demo");
+    expect(await base()).toBe("main");
+    await openFrom("mine", "dev.b@demo");
+    expect(await base()).toBe("main");
+    for (const view of (await files.load()).views) await provider.closeView(view.id);
+    expect((await files.load()).views).toEqual([]);
+    expect(first).toBeDefined();
+
+    await openFrom("mine", "dev.c@demo");
+    expect(await base()).toBe("mine");
+    expect(JSON.parse(readFileSync(files.rigPath, "utf8")).colors).toEqual({ accent: "#123456" });
+    for (const view of (await files.load()).views) await provider.closeView(view.id);
+
+    // A layout with nowhere to put a view, or the Rig layout itself, keeps the last usable one.
+    await openFrom("board", "dev.d@demo");
+    expect(await base()).toBe("mine");
+    for (const view of (await files.load()).views) await provider.closeView(view.id);
+    await openFrom("rig", "dev.e@demo");
+    expect(await base()).toBe("mine");
+  });
 
   it("a missing base layout is found before any viewer starts", async () => {
     await provider.openView(composed([pane("dev.build@demo")]));

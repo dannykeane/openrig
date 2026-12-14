@@ -11,7 +11,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { RIG_LAYOUT, RIG_STACK, type LayoutNode } from "./herdr-app-layout.js";
+import { RIG_LAYOUT, RIG_STACK, RIG_STRIP, type LayoutNode } from "./herdr-app-layout.js";
 
 export interface ViewerRecord {
   cellId: string;
@@ -148,9 +148,10 @@ export class HerdrAppClientFiles {
     if (text === null || (state.writtenSha !== null && sha256(text) === state.writtenSha)) return { ours: true };
     try {
       const tree = JSON.parse(text) as LayoutNode;
-      const stack = findNode(tree, RIG_STACK) as { header?: { content?: { mod?: string; props?: { revision?: unknown } } } } | null;
+      type Strip = { content?: { mod?: string; props?: { revision?: unknown } } };
+      const strip = (findNode(tree, RIG_STRIP) as Strip | null) ?? (findNode(tree, RIG_STACK) as { header?: Strip } | null)?.header;
       // herdr rewrites the shown layout after some changes (a block removed, a mod docked): still OpenRig's write.
-      if (state.revision !== null && stack?.header?.content?.mod === "rig-strip" && stack.header.content.props?.revision === state.revision) return { ours: true };
+      if (state.revision !== null && strip?.content?.mod === "rig-strip" && strip.content.props?.revision === state.revision) return { ours: true };
     } catch { /* unreadable: not provably ours */ }
     return { ours: false, reason: `${this.rigPath} exists and was not written by this OpenRig. Rename or remove it to let OpenRig own the Rig layout; OpenRig won't overwrite it.` };
   }

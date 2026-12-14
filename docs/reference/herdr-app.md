@@ -3,7 +3,9 @@
 herdr-app (Herdr 2, the desktop app on herdr-core) can show OpenRig's terminal views inside its own window. A view
 opens as a **Rig view**: an equal grid of the view's seats, each with a title row (`<agent> · <slice>`), padded to a
 full grid. Rig views live in OpenRig's own herdr-app layout, **Rig** (`layouts/rig.json`), beside your tabs. A strip
-above them switches between **Your tabs** and each view.
+of pills switches between **Your tabs** and each view. On macOS it sits at the right end of your tab row (the
+`window_drag` block above your tabs), so it takes no height of its own; on Linux and Windows, where the window's buttons
+are there, and in a layout with no such row, it is a row above the views.
 
 ## Look
 
@@ -12,7 +14,7 @@ Rig layout is built from. Cell headers keep `<agent> · <slice>` and the runtime
 a cell is a viewer and its folder is not the seat's. Settings > Look on the Rig layout lists that layout's own options.
 Each starts at your choice for your own layout, and an option that restyles your panes (**Pane gaps** in herdr-app's
 `main`) restyles a view's cells too. **Pane gaps** starts at 8 on the Rig layout when you have chosen nothing, so a
-view's seats show as separate rounded cards under a strip on the window surface; your tabs, while shown inside the Rig
+view's seats show as separate rounded cards; your tabs, while shown inside the Rig
 layout, take the same gaps. Choose **Off** on the Rig layout for square cells with hairline dividers. herdr-app keeps choices per layout, so a change you make to your own layout reaches
 the Rig layout the next time a view is opened or rewritten, unless you set it on the Rig layout itself. In a rounded
 card, the header's corners and the card are rounded; the terminal inside stays square. The header keeps the theme's
@@ -73,9 +75,9 @@ What an open does, in order:
    or read-only as that view composes it. If the seat's session ends, the viewer says so and waits; it never leaves a
    shell in the cell.
 2. One atomic write of `layouts/rig.json`: your layout, with OpenRig's stack beside your tab block. OpenRig builds its
-   Rig layout from the layout that was showing the first time you opened a view in this app home (or from herdr-app's
-   `main`, when that was the Rig layout itself or herdr-app didn't say which was showing), and keeps using that layout
-   after that, even once every view is closed. It reads that layout's file again on each write, so later changes to it
+   Rig layout from the layout showing when you open a view with no other view open, and keeps using that one while any
+   view stays open. When the Rig layout itself or a layout with no tab block is showing, it keeps the one it used before
+   (herdr-app's `main` the first time). It reads that layout's file again on each write, so later changes to it
    carry over. Your own layout file is never written. A `rig.json` OpenRig didn't write is never overwritten.
 3. The Rig layout is shown, the view is selected once herdr-app confirms it shows the new file, and the keyboard
    goes to the first live cell. Once herdr-app has acknowledged the layout with the view, OpenRig writes the gate file
@@ -244,10 +246,9 @@ tools under [Install](https://github.com/dannykeane/herdr-rig-panels#install).
    { "layout:my-layout": { "cmd-shift-m": "layout.toggle:missions", "cmd-shift-t": "layout.toggle:team" } }
    ```
 
-   OpenRig builds its Rig layout from the layout that was showing the first time you opened a view in this app home,
-   and keeps using that layout after that, even once every view is closed. If that was `my-layout`, the panels come
-   along into the Rig layout: add the same keys under `"layout:rig"` too, choosing keys that don't clash with the
-   `rig-strip` keys under [Set up](#set-up). If it was another layout, the Rig layout doesn't show the panels.
+   The panels come along into the Rig layout when you open a view from `my-layout` with no other view open: add the
+   same keys under `"layout:rig"` too, choosing keys that don't clash with the `rig-strip` keys under
+   [Set up](#set-up).
 
 3. **Optional: answer from Missions.** Without the `person.key` or `person.identity` setting, Answer is off and the
    panels change nothing in OpenRig. To have Missions record your answer on the ask itself, make a grant bound to you

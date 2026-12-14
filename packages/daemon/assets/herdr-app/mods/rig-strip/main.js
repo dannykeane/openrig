@@ -1,4 +1,5 @@
-// OpenRig's Rig view strip: the header of the `rig-work` stack in OpenRig's Rig layout (layouts/rig.json).
+// OpenRig's Rig view strip, which switches the `rig-work` stack in OpenRig's Rig layout (layouts/rig.json): a block at
+// the end of the tab row (props.place "row"), else the stack's header.
 // Installed and updated by OpenRig when it opens a view; OpenRig writes its props on every layout write.
 //
 // - Pills: the person's tabs, then OpenRig's views. A click shows that stack child (layout.select).
@@ -14,9 +15,10 @@
 //   layout carries that write, so it records the revision and the terminals the shown layout still references in
 //   <app home>/openrig/ack.json. OpenRig ends a viewer only after that record shows its cell is gone.
 //
-// Above rounded cards it sits on the window surface, like herdr's tab row; above square cells, on the terminal one.
+// In the tab row it draws on the row's own surface, its pills level with the row's buttons. As a header: above rounded
+// cards it sits on the window surface, above square cells on the terminal one.
 //
-// props: { stack, main, revision, views: [{ id, name, rows: [[terminal|null, ...], ...] }], card: { radius, option?, values? } }
+// props: { stack, main, revision, place?, views: [{ id, name, rows: [[terminal|null, ...], ...] }], card: { radius, option?, values? } }
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import * as herdr from "herdr";
@@ -128,7 +130,8 @@ export default class RigStrip extends View {
     if (!p.revision || p.revision === this.acked || this.acking) return;
     const shown = layout();
     // The shown layout carries this very write: its strip props hold the revision being acknowledged.
-    if (find(shown, p.stack)?.header?.content?.props?.revision !== p.revision) return;
+    const written = find(shown, "rig-strip") ?? find(shown, p.stack)?.header;
+    if (written?.content?.props?.revision !== p.revision) return;
     this.acking = true;
     const path = `${appHome()}/openrig/ack.json`;
     const record = JSON.stringify({ revision: p.revision, terminals: terminalsIn(shown), at: new Date().toISOString() }) + "\n";
@@ -152,8 +155,13 @@ export default class RigStrip extends View {
       .when(id === active, (el) => el.bg(t.selected).font_medium()).text_color(id === active ? t.foreground : t.muted)
       .hover((s) => s.bg(id === active ? t.selected : t.hover))
       .on_click(() => run("layout.select", { stack: p.stack, child: id })).child(name);
-    return h_flex().id("rig-strip").size_full().px(8).gap(4).items_center().bg(radius > 0 ? t.chrome : t.background)
-      .child(pill(p.main ?? "main", "Your tabs"))
-      .children((p.views ?? []).map((v) => pill(v.id, v.name)));
+    const pills = [pill(p.main ?? "main", "Your tabs"), ...(p.views ?? []).map((v) => pill(v.id, v.name))];
+    if (p.place !== "row") {
+      return h_flex().id("rig-strip").size_full().px(8).gap(4).items_center().bg(radius > 0 ? t.chrome : t.background)
+        .children(pills);
+    }
+    // As tall as the tab row's buttons (35), at the bottom of the row like them.
+    return h_flex().id("rig-strip").size_full().pr(8).items_end().justify_end()
+      .child(h_flex().id("rig-pills").h(35).max_w_full().gap(4).items_center().overflow_x_scroll().children(pills));
   }
 }
