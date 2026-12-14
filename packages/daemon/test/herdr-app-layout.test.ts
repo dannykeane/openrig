@@ -85,7 +85,7 @@ describe("deriveRigLayout", () => {
     const cells = stackOf(derived.tree).children![1]!.children!.flatMap((row) => row.children!);
     const [header, terminal] = cells[0]!.children!;
     // herdr-app draws a node's focus look only on the focused chrome terminal block itself.
-    expect(terminal).toMatchObject({ content: { terminal: "t10" }, border: { width: 1, color: "border" }, focus: { border: { width: 1, color: "accent" } } });
+    expect(terminal).toMatchObject({ content: { terminal: "t10" }, border: { width: 1, color: "border" }, focus: { border: { width: 1, color: "input" } } });
     // The same border width unfocused, so focusing never resizes the terminal; the card keeps radius, not a second border.
     expect(cells[0]).toMatchObject({ type: "column", radius: 8 });
     expect(cells[0]!.border).toBeUndefined();
@@ -94,6 +94,16 @@ describe("deriveRigLayout", () => {
     // A pad cell is framed like a pane, and never gets the line where a look belongs.
     expect(cells[3]).toMatchObject({ content: { mod: "rig-pad" }, border: { width: 1, color: "border" } });
     expect(cells[3]!.focus).toBeUndefined();
+  });
+
+  it("keeps a focus colour the person chose; only herdr's stock accent ring is quietened", () => {
+    const framed = structuredClone(BASE);
+    const tabs = (framed.children![1]!.children![1]!.content as { pane: Record<string, unknown> }).pane;
+    tabs.focus = { width: 2, color: "#ff8800" };
+    const derived = deriveRigLayout(framed, [view("rv-a", 1)], { revision: "r-1" });
+    if (!derived.ok) throw new Error(derived.error);
+    const terminal = stackOf(derived.tree).children![1]!.children![0]!.children![0]!.children![1];
+    expect(terminal).toMatchObject({ focus: { border: { width: 2, color: "#ff8800" } } });
   });
 
   it("writes an ended viewer as a rig-ended cell, never a reference to its dead terminal", () => {
@@ -175,7 +185,7 @@ describe("deriveRigLayout in herdr's sheet look", () => {
     // Both grid axes: the rows hold the space between columns.
     expect([set["rv-a-r0"], set["rv-a-r1"]]).toEqual([{ gap: 8 }, { gap: 8 }]);
     expect(set[cell]).toEqual({ radius: 11, background: "background", border: { width: 1, color: "border" } });
-    expect(set[`${cell}-x`]).toEqual({ border: { width: 1, color: "background" }, focus: { border: { width: 1, color: "accent" } } });
+    expect(set[`${cell}-x`]).toEqual({ border: { width: 1, color: "background" }, focus: { border: { width: 1, color: "input" } } });
     expect(set["rv-a-pad3"]).toEqual({ radius: 11, background: "background", border: { width: 1, color: "border" } });
     const header = stackOf(tree).children![1]!.children![0]!.children![0]!.children![0]!;
     expect((header.content!.props as { card: unknown }).card).toEqual({ radius: 0, option: "pane_gaps", values: { "8": 11 } });

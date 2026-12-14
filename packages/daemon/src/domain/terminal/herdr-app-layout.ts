@@ -133,6 +133,12 @@ function radiusOf(pane: Look): number {
   return typeof pane.radius === "number" ? pane.radius : 0;
 }
 
+/** Herdr's stock layouts ring the focused pane in `accent`. In a view of many cells that shouts, so it becomes the
+ *  theme's stronger border, at the same width. Any other colour is the person's own choice and is kept. */
+function quieten(line: unknown): unknown {
+  return (line as Look).color === "accent" ? { ...(line as Look), color: "input" } : line;
+}
+
 /** A layout node's own `focus` is a look (`{ border, background }`), not a line, so the line is never copied as is.
  *  The border, and the focused border, go on the terminal block: herdr-app draws a node's focus look only on the
  *  focused terminal block itself (a chrome terminal's ancestors aren't on its focus path). The unfocused border keeps
@@ -149,7 +155,7 @@ function cellLook(look: TabLook) {
     node: { ...(radius ? { radius } : {}), ...(pane.background ? { background: pane.background } : {}), ...(line ? { border: line } : {}) } as Look,
     terminal: {
       ...(line ? { border: framed ? { width: line.width ?? 1, color: pane.background } : line } : {}),
-      ...(pane.focus ? { focus: { border: pane.focus } } : {}),
+      ...(pane.focus ? { focus: { border: quieten(pane.focus) } } : {}),
     } as Look,
   };
 }
